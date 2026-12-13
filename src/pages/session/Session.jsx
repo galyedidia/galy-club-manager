@@ -119,7 +119,7 @@ export default function Session() {
           </span>
           {error && <div className='error'>{error}</div>}
           {lastSession && <div className="no-active-session-session-report-container">
-            <h3 style={isEn()?{marginRight:'10vw'}:{marginLeft:'10vw'}}>{isEn()?'Last Session Stats':'סטיסטיקות האימון האחרון'}</h3>
+            <h3 style={isEn()?{marginRight:'10vw'}:{marginLeft:'10vw'}}>{isEn()?'Last Session Stats':'סטטיסטיקות האימון האחרון'}</h3>
             <SessionReport session={lastSession} isEn={isEn()} lastGameStat={true}/>
           </div>}
         </div>}

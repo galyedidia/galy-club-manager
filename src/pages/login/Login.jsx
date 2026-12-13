@@ -43,7 +43,7 @@ export default function Login() {
     Log('Login','authCode',authCode)
     switch (authCode) {
       case "auth/invalid-password":
-        return "Password provided is not corrected";
+        return "Password provided is not correct";
   
       case "auth/invalid-email":
         return "Email provided is invalid";
@@ -59,7 +59,7 @@ export default function Login() {
       <h2>Managing your sport Club</h2>
       <h4>In this site you can</h4>
       <p>- Run a Session</p>
-      <p>- Track attendence and send payment messages</p>
+      <p>- Track attendance and send payment messages</p>
       <p>- Collect statistics</p>
     <form className='auth-form login' onSubmit={handleFormSubmit}>
       <motion.h2 variants={textVar} initial='hidden' animate='visible'>{showForgotPassword?'Reset Password':'Log-In'}</motion.h2>
@@ -92,7 +92,7 @@ export default function Login() {
         {isPending  && <button className='btn' disabled>Logging In...</button>}
         <motion.p
           className='forgot-password' 
-          onClick={handleContextSwitch}>{showForgotPassword?'Back to Log-In':'Forgot Passoword?'}
+          onClick={handleContextSwitch}>{showForgotPassword?'Back to Log-In':'Forgot Password?'}
         </motion.p>
       </motion.div>
       <div style={!showForgotPassword && error?{opacity:1}:{opacity:0}} className='error'>{error ? errorMsg: ' '}</div>
