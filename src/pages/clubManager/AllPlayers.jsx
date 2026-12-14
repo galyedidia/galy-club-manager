@@ -43,7 +43,7 @@ export default function AllPlayers({ handleEditPlayer, isEn }) {
   }
 
   const getSeconds = (firebaseDate) => {
-    return firebaseDate ? firebaseDate.seconds : ''
+    return firebaseDate ? firebaseDate.seconds : 0
   }
 
   const handleRankChange = async (playerId, newRank) => {
@@ -81,15 +81,26 @@ export default function AllPlayers({ handleEditPlayer, isEn }) {
 
   // Sort Players
   const sortedPlayers = allClubPlayersDocs && allClubPlayersDocs.length > 0 ? [...allClubPlayersDocs].sort((a, b) => {
-    let sort = 0
-    if (sortBy === 'FIRST-NAME') { sort = (a.firstName.toLowerCase() > b.familyName.toLowerCase()) ? -1 : 1 }
-    if (sortBy === 'FAMILY-NAME') { sort = (a.familyName.toLowerCase() > b.familyName.toLowerCase()) ? -1 : 1 }
-    if (sortBy === 'RANK') { sort = ((Number(a.rank) || 3) > (Number(b.rank) || 3)) ? -1 : 1 }
-    if (sortBy === 'DOB') { sort = (getSeconds(a.dob) > getSeconds(b.dob)) ? -1 : 1 }
-    if (sortBy === 'LAST-SESSION') { sort = (getSeconds(a.endedLastGame) > getSeconds(b.endedLastGame)) ? -1 : 1 }
-    if (sortBy === 'NORMAL-RATE') { sort = (a.isNormalRate > b.isNormalRate) ? -1 : 1 }
-    if (sortBy === 'COACHES') { sort = (a.isCoach > b.isCoach) ? -1 : 1 }
-    return ascendSort ? sort : -1 * sort
+    const compareStrings = (s1, s2) =>
+      (s1 || '').trim().localeCompare((s2 || '').trim(), isEn ? 'en' : 'he', { sensitivity: 'base' })
+
+    let cmp = 0
+    if (sortBy === 'FIRST-NAME') {
+      cmp = compareStrings(a.firstName, b.firstName) || compareStrings(a.familyName, b.familyName)
+    } else if (sortBy === 'FAMILY-NAME') {
+      cmp = compareStrings(a.familyName, b.familyName) || compareStrings(a.firstName, b.firstName)
+    } else if (sortBy === 'RANK') {
+      cmp = (Number(a.rank) || 3) - (Number(b.rank) || 3)
+    } else if (sortBy === 'DOB') {
+      cmp = getSeconds(a.dob) - getSeconds(b.dob)
+    } else if (sortBy === 'LAST-SESSION') {
+      cmp = getSeconds(a.endedLastGame) - getSeconds(b.endedLastGame)
+    } else if (sortBy === 'NORMAL-RATE') {
+      cmp = Number(Boolean(a.isNormalRate)) - Number(Boolean(b.isNormalRate))
+    } else if (sortBy === 'COACHES') {
+      cmp = Number(Boolean(a.isCoach)) - Number(Boolean(b.isCoach))
+    }
+    return ascendSort ? -cmp : cmp
   }) : []
 
   const handleSort = (field) => {

@@ -43,7 +43,7 @@ export default function AddPlayersModal( { playersNotAtSession, handleAddPlayer,
       return birdie
     }
   }
-  const hasAttendedInLast2Months = (player) => {
+  const hasAttendedInLast3Months = (player) => {
     if (!player.endedLastGame) return false;
     
     // Convert Firebase Timestamp to JavaScript Date
@@ -57,32 +57,44 @@ export default function AddPlayersModal( { playersNotAtSession, handleAddPlayer,
     }
     
     const today = new Date();
-    const twoMonthsAgo = new Date();
-    twoMonthsAgo.setMonth(today.getMonth() - 2);
+    const threeMonthsAgo = new Date();
+    threeMonthsAgo.setMonth(today.getMonth() - 3);
     
-    return lastAttendedDate >= twoMonthsAgo;
+    return lastAttendedDate >= threeMonthsAgo;
   }
   Log('AddPlayersModal','playersNotAtSession',playersNotAtSession)
   const coaches = serachText ==='' ? playersNotAtSession.filter((p)=>p.isCoach) : []
 
-  //const sortedPlayers = playersNotAtSession.filter((p)=>!p.isCoach).sort((p1,p2)=> p1.firstName > p2.firstName ? 1 : -1)
-    // Replace the existing sortedPlayers line with:
-    const allPlayers = playersNotAtSession.filter((p)=>!p.isCoach);
-  
-    // Separate into two groups
-    const recentlyAttended = allPlayers.filter(player => hasAttendedInLast2Months(player));
-    const others = allPlayers.filter(player => !hasAttendedInLast2Months(player));
-    
-    // Sort each group by firstName
-    recentlyAttended.sort((a, b) => a.firstName.localeCompare(b.firstName));
-    others.sort((a, b) => a.firstName.localeCompare(b.firstName));
-    
-    // Combine both groups - recently attended players first
-    const sortedPlayers = [...recentlyAttended, ...others];
-  
-  const filterPlayers = serachText ==='' ? sortedPlayers : sortedPlayers.filter((p)=> match(p.firstName) || match(p.familyName))
-  const playerToShow = [...coaches,...filterPlayers]
-  const noPlayersText = playerToShow.length === 0 ? sortedPlayers.length > 0 ? isEn?'No matching Players':'לא נמצאו שחקנים מתאימים' : isEn?'All Players are in the session!':'!כל השחקנים באימון' : ''
+  const allPlayers = playersNotAtSession.filter((p)=>!p.isCoach);
+  const compareNames = (a, b) =>
+    (a.firstName || '').trim().localeCompare((b.firstName || '').trim(), isEn ? 'en' : 'he', { sensitivity: 'base' });
+  const matchesSearch = (p) => match(p.firstName || '') || match(p.familyName || '') || match(p.nickName || '');
+
+  // Separate into two groups: attended in last 3 months vs others
+  const recentlyAttended = allPlayers.filter(player => hasAttendedInLast3Months(player)).sort(compareNames);
+  const others = allPlayers.filter(player => !hasAttendedInLast3Months(player)).sort(compareNames);
+
+  const filteredRecent = serachText === '' ? recentlyAttended : recentlyAttended.filter(matchesSearch);
+  const filteredOthers = serachText === '' ? others : others.filter(matchesSearch);
+
+  const topGroup = [...coaches, ...filteredRecent];
+  const totalShown = topGroup.length + filteredOthers.length;
+  const showDivider = filteredRecent.length > 0 && filteredOthers.length > 0;
+  const noPlayersText = totalShown === 0 ? (allPlayers.length > 0 ? (isEn ? 'No matching Players' : 'לא נמצאו שחקנים מתאימים') : (isEn ? 'All Players are in the session!' : '!כל השחקנים באימון')) : ''
+
+  const renderPlayerItem = (player) => (
+    <motion.li 
+      layout 
+      variants={playerVar} 
+      className="li-list" 
+      key={player.id}
+      onClick={() => handleAddPlayer(player.id)}
+    >
+      <img src={setDisplayImage(player)} alt="player" draggable={false} />
+      <span>{player.isCoach && ' Coach - '} {player.firstName} {player.familyName}{player.nickName ?` (${player.nickName})`:''} </span>
+    </motion.li>
+  )
+
   return (
     <motion.div className="modal-background"
       variants={backdropVar}
@@ -102,19 +114,14 @@ export default function AddPlayersModal( { playersNotAtSession, handleAddPlayer,
           </span>
           <div className="add-players-modal-cards-container">
             <ul className="add-players-modal-cards-wrapper"> 
-              {playerToShow.length === 0 && <div>{noPlayersText}</div>}
-              {playerToShow.length > 0 && playerToShow.map((player) => (
-                <motion.li 
-                  layout 
-                  variants={playerVar} 
-                  className="li-list" 
-                  key={player.id}
-                  onClick={() => handleAddPlayer(player.id)}
-                >
-                  <img src={setDisplayImage(player)} alt="player" draggable={false} />
-                  <span>{player.isCoach && ' Coach - '} {player.firstName} {player.familyName}{player.nickName ?` (${player.nickName})`:''} </span>
-                </motion.li>
-              ))}
+              {totalShown === 0 && <div>{noPlayersText}</div>}
+              {topGroup.map(renderPlayerItem)}
+              {showDivider && (
+                <li className="add-players-divider" aria-hidden="true">
+                  <span>{isEn ? 'Earlier Players' : 'שחקנים נוספים'}</span>
+                </li>
+              )}
+              {filteredOthers.map(renderPlayerItem)}
             </ul>
           </div>
         </div>}

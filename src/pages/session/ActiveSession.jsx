@@ -18,9 +18,11 @@ import EndSessionConfirmModal from "./EndSessionConfirmModal"
 import DoneGamesModal from "./DoneGamesModal"
 import SessionReportModal from "./SessionReportModal"
 import ConstraintWarningModal from "./ConstraintWarningModal"
+import WishListModal from "./WishListModal"
 
 import { calculateScoreBoard } from "./ScoreBoardUtil"
 import { findOptimalMatch, sortWaitingPlayers, getPlayerRelationship } from "../../utils/matchmaking"
+import { evaluateWishGame, autoFillWishGame } from "../../utils/wishList"
 
 import addPlayersImg from '../../assets/add-players-pink.png'
 import endSessionImg from '../../assets/end-session.png'
@@ -65,6 +67,7 @@ export default function ActiveSession({ sessionId, isEn }) {
   const [showAddPlayersModal, setShowAddPlayersModal] = useState(false)
   const [showScoreboardModal, setShowScoreboardModal] = useState(false)
   const [showSessionReportModal, setShowSessionReportModal] = useState(false)
+  const [showWishListModal, setShowWishListModal] = useState(false)
   const [showDoneGamesModal, setShowDoneGamesModal] = useState(null)
   const [endSessionModal, setEndSessionModal] = useState('NONE')
   const [constraintWarning, setConstraintWarning] = useState(null)
@@ -127,6 +130,14 @@ export default function ActiveSession({ sessionId, isEn }) {
 
   // Scoreboard  
   const scoreBoard = activeSessionDoc ? calculateScoreBoard(activeSessionDoc) : null
+
+  // Wish List live badge summary (how many active & how many ready right now)
+  const wishListGames = activeSessionDoc?.wishListGames || []
+  const wishListEvaluations = (activeSessionDoc && allClubPlayersDocs)
+    ? wishListGames.map((w) => evaluateWishGame(w, allClubPlayersDocs, activeSessionDoc.courts, activeSessionDoc.doneGames || []))
+    : []
+  const activeWishCount = wishListEvaluations.filter((e) => !e.isCompleted).length
+  const readyWishCount = wishListEvaluations.filter((e) => e.isReady).length
 
   // Log session matchmaking stats to console
   useEffect(() => {
@@ -477,6 +488,84 @@ export default function ActiveSession({ sessionId, isEn }) {
   const handlePlayerClick = (playerId) => {
     setShowDoneGamesModal(playerId)
   }
+
+  // Wish List handlers
+  const handleSaveWishGame = async (wishGame) => {
+    const existing = activeSessionDoc.wishListGames || []
+    const exists = existing.some((w) => w.id === wishGame.id)
+    const updated = exists
+      ? existing.map((w) => (w.id === wishGame.id ? wishGame : w))
+      : [...existing, wishGame]
+    await updateSessionDocument(activeSessionDoc.id, { wishListGames: updated })
+  }
+
+  const handleDeleteWishGame = async (wishId) => {
+    const existing = activeSessionDoc.wishListGames || []
+    const updated = existing.filter((w) => w.id !== wishId)
+    await updateSessionDocument(activeSessionDoc.id, { wishListGames: updated })
+  }
+
+  const handleRestoreWishGame = async (wishId) => {
+    const existing = activeSessionDoc.wishListGames || []
+    const updated = existing.map((w) =>
+      w.id === wishId ? { ...w, status: 'pending', createdAt: Date.now() } : w
+    )
+    await updateSessionDocument(activeSessionDoc.id, { wishListGames: updated })
+  }
+
+  const handleAutoFillSavedWish = async (wishGame) => {
+    const res = autoFillWishGame({
+      aTeam: wishGame.aTeam || [],
+      bTeam: wishGame.bTeam || [],
+      allClubPlayersDocs,
+      waitingPlayers,
+      playersAtSession,
+      doneGames: activeSessionDoc.doneGames || [],
+      preferWaiting: true
+    })
+    if (!res.success) return false
+
+    const existing = activeSessionDoc.wishListGames || []
+    const updated = existing.map((w) =>
+      w.id === wishGame.id ? { ...w, aTeam: res.aTeam, bTeam: res.bTeam } : w
+    )
+    await updateSessionDocument(activeSessionDoc.id, { wishListGames: updated })
+    return true
+  }
+
+  const handleLaunchWishGame = async (wishGame, targetCourtId) => {
+    const targetCourt = activeSessionDoc.courts.find((c) => c.id === targetCourtId)
+    if (!targetCourt || targetCourt.gameOn || targetCourt.aTeam.length > 0 || targetCourt.bTeam.length > 0) {
+      return
+    }
+
+    const allWishPlayers = [...(wishGame.aTeam || []), ...(wishGame.bTeam || [])]
+    let cleanedCourts = activeSessionDoc.courts
+    allWishPlayers.forEach((pid) => {
+      cleanedCourts = getCourtsWithoutPlayer(cleanedCourts, pid)
+    })
+
+    const updatedCourts = cleanedCourts.map((c) => {
+      if (c.id === targetCourtId) {
+        return {
+          ...c,
+          aTeam: [...(wishGame.aTeam || [])],
+          bTeam: [...(wishGame.bTeam || [])]
+        }
+      }
+      return c
+    })
+
+    const updatedWishList = (activeSessionDoc.wishListGames || []).map((w) =>
+      w.id === wishGame.id ? { ...w, status: 'sent' } : w
+    )
+
+    await updateSessionDocument(activeSessionDoc.id, {
+      courts: updatedCourts,
+      wishListGames: updatedWishList
+    })
+    setShowWishListModal(false)
+  }
   return (
     <>
       {activeSessionDoc && <DndProvider backend={!touch ? HTML5Backend : TouchBackend}> 
@@ -493,6 +582,21 @@ export default function ActiveSession({ sessionId, isEn }) {
             {endSessionModal === 'END_SESSION_CONFIRM' && <EndSessionConfirmModal cancel={() => setEndSessionModal('NONE')} ok={endSession} isEn={isEn}/>}
             {showSessionReportModal && <SessionReportModal allClubPlayersDocs={allClubPlayersDocs} done={()=>setShowSessionReportModal(false)} isEn={isEn} 
                                                            session={activeSessionDoc} onPlayerClick={handlePlayerClick}/>}
+            {showWishListModal && (
+              <WishListModal
+                session={activeSessionDoc}
+                allClubPlayersDocs={allClubPlayersDocs}
+                playersAtSession={playersAtSession}
+                waitingPlayers={waitingPlayers}
+                isEn={isEn}
+                done={() => setShowWishListModal(false)}
+                onSaveWishGame={handleSaveWishGame}
+                onDeleteWishGame={handleDeleteWishGame}
+                onRestoreWishGame={handleRestoreWishGame}
+                onLaunchWishGame={handleLaunchWishGame}
+                onAutoFillSavedWish={handleAutoFillSavedWish}
+              />
+            )}
             {showDoneGamesModal && <DoneGamesModal allClubPlayersDocs={allClubPlayersDocs} done={()=>setShowDoneGamesModal(null)} isEn={isEn} 
                                                    playerId={showDoneGamesModal} session={activeSessionDoc}/>}
             {constraintWarning && (
@@ -521,14 +625,36 @@ export default function ActiveSession({ sessionId, isEn }) {
               {user.isCoach && <button className="add-players-btn" onClick={()=>setShowAddPlayersModal(true)}>
                 <img src={addPlayersImg} alt="add-players"/>
               </button>}
-              {user.isCoach && <button className="session-report-btn" onClick={()=>setShowSessionReportModal(true)} title={isEn ? "Session Matchmaking Report" : "דוח סוגי משחקים"}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="session-report-icon">
-                  <line x1="18" y1="20" x2="18" y2="10" />
-                  <line x1="12" y1="20" x2="12" y2="4" />
-                  <line x1="6" y1="20" x2="6" y2="14" />
-                  <line x1="2" y1="20" x2="22" y2="20" />
-                </svg>
-              </button>}
+              {user.isCoach && (
+                <div className="sidebar-action-row">
+                  <button className="session-report-btn" onClick={()=>setShowSessionReportModal(true)} title={isEn ? "Session Matchmaking Report" : "דוח סוגי משחקים"}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="session-report-icon">
+                      <line x1="18" y1="20" x2="18" y2="10" />
+                      <line x1="12" y1="20" x2="12" y2="4" />
+                      <line x1="6" y1="20" x2="6" y2="14" />
+                      <line x1="2" y1="20" x2="22" y2="20" />
+                    </svg>
+                  </button>
+                  <button
+                    className={`wishlist-btn ${readyWishCount > 0 ? 'wishlist-btn-has-ready' : ''}`}
+                    onClick={() => setShowWishListModal(true)}
+                    title={
+                      readyWishCount > 0
+                        ? (isEn ? `Planned Games (${readyWishCount} ready now!)` : `רשימת משחקים (${readyWishCount} מוכנים עכשיו!)`)
+                        : (isEn ? "Planned Games Wish List" : "רשימת משחקים מתוכננים")
+                    }
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" className="wishlist-icon">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    {(readyWishCount > 0 || activeWishCount > 0) && (
+                      <span className={`wishlist-badge ${readyWishCount > 0 ? 'wishlist-badge-ready' : 'wishlist-badge-pending'}`}>
+                        {readyWishCount > 0 ? readyWishCount : activeWishCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
               {!hideScoreboard && <ScoreBoard allClubPlayersDocs={allClubPlayersDocs} scoreBoard={scoreBoard} maxShow={user.isCoach?3:10} clickOnScoreboard={showScoreboard} isEn={isEn} />}
               {hideScoreboard && <div><p className="no-scores-yet"> </p></div>}
               {user.isCoach && <ExitSession handleExitSession={handlePlayerLeftSession} isEn={isEn}/>}

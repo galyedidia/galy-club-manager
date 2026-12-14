@@ -93,6 +93,7 @@ export default function Session() {
       clubId: user.clubId,
       isActive: true,
       doneGames: [],
+      wishListGames: [],
       courts: initialCourts,
       parsedByPayments: false,
       mouseOrTouch: 'mouse'

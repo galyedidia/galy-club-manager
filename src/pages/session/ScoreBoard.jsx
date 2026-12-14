@@ -18,6 +18,7 @@ export default function ScoreBoard({
   };
 
   const hasNickName = (player) => {
+    if (!player) return false;
     return !(
       player.nickName === "" ||
       player.nickName === undefined ||
@@ -26,6 +27,9 @@ export default function ScoreBoard({
   };
 
   const showName = (player) => {
+    if (!player) {
+      return isEn ? "Deleted Player" : "שחקן שנמחק";
+    }
     if (hasNickName(player)) {
       if (inModal) {
         return `${player.firstName} ${player.familyName} (${player.nickName})`;
@@ -41,6 +45,7 @@ export default function ScoreBoard({
     }
   };
   const hasPlayerImage = (player) => {
+    if (!player) return false;
     return !(
       player.photoURL === "" ||
       player.photoURL === undefined ||
@@ -108,7 +113,7 @@ export default function ScoreBoard({
                 animate="visible"
                 transition={{ type: "spring", delay: 0.5 + i * 0.05 }}
                 className={rowClass}
-                key={player.id}
+                key={score.id}
               >
                 {inModal && (
                   <td>
@@ -117,8 +122,8 @@ export default function ScoreBoard({
                 )}
                 <td>{score.place}</td>
                 <td>{score.score}</td>
-                {!handlePlayerClick && <td>{showName(player)}</td>}
-                {handlePlayerClick && <td onClick={() => handlePlayerClick(player.id)}>
+                {(!handlePlayerClick || !player) && <td>{showName(player)}</td>}
+                {handlePlayerClick && player && <td onClick={() => handlePlayerClick(player.id)}>
                   {showName(player)}
                 </td>}
                 <td>{`${score.wins}/${score.games}`}</td>
